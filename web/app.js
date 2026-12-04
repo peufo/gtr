@@ -400,8 +400,8 @@ function renderWorktrees(git, sessions) {
       return `<div class="card ${isPrincipal ? 'principal' : ''}" data-card="${esc(wt.path)}">
         <div class="card-head"><span class="name">${wt.isMain ? 'principal' : esc(base(wt.path))}</span>
           <span class="branch mono">${esc(wt.branch ?? `HEAD ${wt.head.slice(0, 7)}`)}</span>
-          <button class="open-btn" data-menu-wt="${esc(wt.path)}">Ouvrir ▾</button>
-          ${removeIcon(actions, `data-wt-action="${esc(wt.path)}"`)}</div>
+          ${removeIcon(actions, `data-wt-action="${esc(wt.path)}"`)}
+          <button class="open-btn" data-menu-wt="${esc(wt.path)}">Ouvrir ▾</button></div>
         <div class="path" title="${esc(wt.path)}">${esc(wt.path)}</div>
         <div class="stats">${stats}</div>
         ${actions.length ? `<div class="actions">${actionButtons(actions, `data-wt-action="${esc(wt.path)}"`)}</div>` : ''}
