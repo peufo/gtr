@@ -604,6 +604,13 @@ document.addEventListener('click', ev => {
 document.addEventListener('keydown', ev => ev.key === 'Escape' && closeMenu())
 // A long menu scrolls itself: only scrolling elsewhere closes it.
 addEventListener('scroll', ev => ev.target !== $('menu') && closeMenu(), true)
+// Cmd+Enter (Ctrl+Enter elsewhere) sends the message, through the form so `required` still applies.
+$('compose-text').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey) || ev.isComposing) return
+  ev.preventDefault()
+  const form = /** @type {HTMLFormElement} */ ($('compose-form'))
+  form.requestSubmit(/** @type {HTMLButtonElement} */ ($('compose-send')))
+})
 
 /** @param {string} id */
 async function selectMain(id) {

@@ -146,6 +146,7 @@ dialog h3 { margin: 0 0 4px; }
 .compose-target { margin: 0 0 10px; color: var(--muted); }
 dialog textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); resize: vertical; }
 .compose-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.compose-buttons .hint { margin-right: auto; align-self: center; color: var(--muted); font-size: 12px; }
 .warn { color: #c0392b; font-size: 12px; }
 .empty { color: var(--muted); font-style: italic; }
 
