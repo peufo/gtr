@@ -74,8 +74,8 @@ async function drain($: EngineInterface): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
-    if (!e.isInteractive) return started
-
+    // No isInteractive check: the desktop app hosts its sessions through the SDK,
+    // where it is false, and they need the heartbeat and the inbox too.
     void writeState($).catch(() => undefined)
     $.clock.every(POLL_MS, () => {
       void drain($).catch(() => undefined)
