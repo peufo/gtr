@@ -1,10 +1,12 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { desktopIndex } from './desktop'
 import { real, worktreeOf } from './git'
 import { inboxPending } from './inbox'
+import { openersFor } from './open'
 import { CLAUDE_DIR, TREE_DIR } from './paths'
-import type { Session, Worktree } from './types'
+import type { Session, SessionOrigin, Worktree } from './types'
 
 /** How long the bridge's state file counts as fresh: its heartbeat writes every 20 s. */
 const BRIDGE_FRESH_MS = 60_000
@@ -20,6 +22,15 @@ type Registry = {
   kind?: string
   updatedAt?: number
   startedAt?: number
+  entrypoint?: string
+  hostSessionId?: string // Claude Desktop's local_… id
+}
+
+function originOf(entrypoint: string | undefined): SessionOrigin | null {
+  if (entrypoint === 'cli') return 'cli'
+  if (entrypoint === 'claude-desktop') return 'desktop'
+  if (entrypoint === 'claude-vscode') return 'vscode'
+  return null
 }
 
 function alive(pid: number): boolean {
@@ -132,6 +143,7 @@ function transcriptPath(cwd: string, id: string): string {
 export function listSessions(worktrees: Worktree[]): Session[] {
   const result: Session[] = []
   const seen = new Set<string>()
+  const desktop = desktopIndex()
 
   const registryDir = join(CLAUDE_DIR, 'sessions')
   let files: string[] = []
@@ -149,6 +161,9 @@ export function listSessions(worktrees: Worktree[]): Session[] {
     seen.add(r.sessionId)
     const bridge = bridgeState(r.sessionId)
     const t = readTranscript(transcriptPath(r.cwd, r.sessionId))
+    const origin = originOf(r.entrypoint)
+    const known = desktop.get(r.sessionId)
+    const desktopId = r.hostSessionId ?? (known && !known.archived ? known.id : null)
     result.push({
       id: r.sessionId,
       name: r.name ?? null,
@@ -164,6 +179,9 @@ export function listSessions(worktrees: Worktree[]): Session[] {
       lastPrompt: t?.lastPrompt ?? null,
       lastReply: t?.lastReply ?? null,
       pending: inboxPending(r.sessionId).length,
+      origin,
+      desktopId,
+      openers: openersFor({ live: true, pid: r.pid, origin, desktopId, desktopArchived: known?.archived }),
     })
   }
 
@@ -197,13 +215,27 @@ export function listSessions(worktrees: Worktree[]): Session[] {
         lastPrompt: null,
         lastReply: null,
         pending: 0,
+        origin: null,
+        desktopId: null,
+        openers: [],
       })
     }
   }
   recent.sort((a, b) => b.updatedAt - a.updatedAt)
   for (const s of recent.slice(0, RECENT_LIMIT)) {
     const t = readTranscript(transcriptPath(s.cwd, s.id))
-    result.push({ ...s, title: t?.title ?? null, lastPrompt: t?.lastPrompt ?? null, lastReply: t?.lastReply ?? null })
+    const known = desktop.get(s.id)
+    const desktopId = known && !known.archived ? known.id : null
+    const origin: SessionOrigin | null = known ? 'desktop' : null
+    result.push({
+      ...s,
+      title: t?.title ?? null,
+      lastPrompt: t?.lastPrompt ?? null,
+      lastReply: t?.lastReply ?? null,
+      origin,
+      desktopId,
+      openers: openersFor({ live: false, pid: null, origin, desktopId, desktopArchived: known?.archived }),
+    })
   }
 
   result.sort((a, b) => Number(b.live) - Number(a.live) || b.updatedAt - a.updatedAt)

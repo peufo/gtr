@@ -53,6 +53,21 @@ export type Session = {
   lastPrompt: string | null
   lastReply: string | null
   pending: number // messages still in its inbox
+  origin: SessionOrigin | null // where it runs, or ran; null when unknown
+  desktopId: string | null // Claude Desktop's local_… id, when Desktop knows the session
+  openers: Opener[]
+}
+
+export type SessionOrigin = 'cli' | 'desktop' | 'vscode'
+
+/** folder: a worktree in VS Code. The others open a session. */
+export type OpenKind = 'folder' | 'desktop' | 'vscode' | 'terminal'
+
+export type Opener = {
+  kind: OpenKind
+  label: string
+  /** Why it cannot be opened this way. */
+  disabled?: string
 }
 
 export type Action = {

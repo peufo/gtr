@@ -3,8 +3,9 @@ import { join } from 'node:path'
 import { buildActions } from './commands'
 import { listWorktrees, readGit } from './git'
 import { enqueue, inboxPending } from './inbox'
+import { openEnv, openSteps, runSteps } from './open'
 import { listSessions } from './sessions'
-import type { AppState, Sent } from './types'
+import type { AppState, OpenKind, Sent } from './types'
 
 const WEB_DIR = join(import.meta.dir, '..', 'web')
 const POLL_MS = 2000
@@ -42,6 +43,22 @@ export function startServer(opts: ServerOptions) {
       actions: buildActions(git, sessions, mainSessionId),
       messages,
     }
+  }
+
+  /** Only what the state lists can be opened: a known worktree, or a session's enabled opener. */
+  async function resolveOpen(body: { kind?: OpenKind; path?: string; sessionId?: string }) {
+    const state = await buildState()
+    if (body.kind === 'folder') {
+      const wt = state.git.worktrees.find(w => w.path === body.path)
+      if (!wt) throw new Error('worktree inconnu')
+      return openSteps('folder', { cwd: wt.path }, openEnv())
+    }
+    const s = state.sessions.find(x => x.id === body.sessionId)
+    if (!s) throw new Error('session inconnue')
+    const opener = s.openers.find(o => o.kind === body.kind)
+    if (!opener) throw new Error('ouverture inconnue')
+    if (opener.disabled) throw new Error(opener.disabled)
+    return openSteps(opener.kind, { cwd: s.cwd, sessionId: s.id, desktopId: s.desktopId }, openEnv())
   }
 
   // Server-sent events: one shared poll, pushed only when something changed.
@@ -145,6 +162,15 @@ export function startServer(opts: ServerOptions) {
           if (sent.length > SENT_LIMIT) sent.splice(0, sent.length - SENT_LIMIT)
           void tick(true)
           return Response.json({ ok: true, id: msg.id })
+        } catch (err) {
+          return Response.json({ error: String((err as Error).message) }, { status: 400 })
+        }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/open') {
+        const body = (await req.json().catch(() => ({}))) as { kind?: OpenKind; path?: string; sessionId?: string }
+        try {
+          await runSteps(await resolveOpen(body))
+          return Response.json({ ok: true })
         } catch (err) {
           return Response.json({ error: String((err as Error).message) }, { status: 400 })
         }

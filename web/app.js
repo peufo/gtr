@@ -1,19 +1,23 @@
 // @ts-check
 'use strict'
 
-/** @import { Action, AppState, Commit, GitState, Session, Worktree } from '../src/types' */
+/** @import { Action, AppState, Commit, GitState, Opener, Session, Worktree } from '../src/types' */
 
 /**
  * @typedef {{ sha: string, row: number, lane: number }} GraphNode
  * @typedef {{ from: number, fromLane: number, travel: number, to: number | null, toLane: number, parent: string }} GraphEdge
  * @typedef {{ kind: 'branch' | 'detached', name: string, worktree: Worktree | null }} Label
  * @typedef {Map<string | null, Session[]>} SessionsByWorktree
+ * @typedef {{ label: string, why?: string, disabled: boolean, attrs: string }} MenuItem
+ * @typedef {{ title: string, items: MenuItem[] }} MenuSection
  */
 
 const TOKEN = /** @type {HTMLMetaElement} */ (document.querySelector('meta[name="gtr-token"]')).content
 const ROW = 28
 const LANE = 16
 const PAD = 10
+/** Closed sessions a worktree's menu offers to resume. */
+const RESUME_LIMIT = 3
 const LANE_COLORS = ['#3b6fc4', '#2f9e60', '#8e5bd0', '#c2410c', '#0e8a8a', '#b1488a', '#7a7a2e', '#5b6b7d']
 
 /** Set by the first server event, before anything renders. @type {AppState} */
@@ -318,12 +322,12 @@ function labelHtml(l, git, sessionsByWt) {
   else if (l.kind === 'branch' && l.name === git.mainBranch) cls.push('main')
   if (l.kind === 'detached') cls.push('detached')
   const wt = l.worktree
-  const clickable = (wt && !wt.isMain) || (!wt && state.actions.branches[l.name])
+  const clickable = wt || state.actions.branches[l.name]
   if (clickable) cls.push('clickable')
   const dots = wt ? (sessionsByWt.get(wt.path) ?? []).map(s => `<span class="dot ${s.status}" title="${esc(sessionName(s))} : ${statusText(s)}"></span>`).join('') : ''
   const wtName = wt ? base(wt.path) : ''
   const wtTag = wt && !wt.isMain ? `<span class="wt" title="worktree ${esc(wt.path)}">⌂${wtName === l.name ? '' : ` ${esc(wtName)}`}</span>` : ''
-  const data = wt && !wt.isMain ? `data-wt="${esc(wt.path)}"` : clickable ? `data-branch="${esc(l.name)}"` : ''
+  const data = wt ? `data-wt="${esc(wt.path)}"` : clickable ? `data-branch="${esc(l.name)}"` : ''
   return `<span class="${cls.join(' ')}" ${data}>${dots}${esc(l.kind === 'detached' ? 'HEAD' : l.name)}${wtTag}</span>`
 }
 
@@ -339,7 +343,7 @@ function sessionHtml(s) {
       <span class="title" title="${esc(s.id)}">${esc(sessionName(s))}</span>${isMain}${warn}${pending}
       <span class="state">${statusText(s)}</span></div>
     ${snippet ? `<div class="snippet">${who}${esc(snippet)}</div>` : ''}
-    ${s.live ? `<div class="actions"><button data-free="${s.id}" ${s.bridge ? '' : 'disabled'}>Message…</button></div>` : ''}
+    ${s.live ? `<div class="actions"><button data-free="${s.id}" ${s.bridge ? '' : 'disabled'}>Message…</button><button data-menu-session="${s.id}">Ouvrir ▾</button></div>` : ''}
   </div>`
 }
 
@@ -396,6 +400,7 @@ function renderWorktrees(git, sessions) {
       return `<div class="card ${isPrincipal ? 'principal' : ''}" data-card="${esc(wt.path)}">
         <div class="card-head"><span class="name">${wt.isMain ? 'principal' : esc(base(wt.path))}</span>
           <span class="branch mono">${esc(wt.branch ?? `HEAD ${wt.head.slice(0, 7)}`)}</span>
+          <button class="open-btn" data-menu-wt="${esc(wt.path)}">Ouvrir ▾</button>
           ${removeIcon(actions, `data-wt-action="${esc(wt.path)}"`)}</div>
         <div class="path" title="${esc(wt.path)}">${esc(wt.path)}</div>
         <div class="stats">${stats}</div>
@@ -441,21 +446,58 @@ function renderMessages(sessions) {
 /* ---------- interactions ---------- */
 
 /**
- * @param {Element} anchor
- * @param {string} title
  * @param {Action[]} actions
  * @param {string} attr
+ * @returns {MenuItem[]}
  */
-function openMenu(anchor, title, actions, attr) {
+const actionItems = (actions, attr) =>
+  actions.map((a, i) => ({ label: a.label, why: a.disabled ?? `→ ${a.targetLabel}`, disabled: !a.target, attrs: `${attr} data-i="${i}"` }))
+
+/**
+ * @param {Session} s
+ * @param {boolean} withDisabled
+ * @returns {MenuItem[]}
+ */
+const openerItems = (s, withDisabled) =>
+  s.openers
+    .filter(o => withDisabled || !o.disabled)
+    .map(/** @param {Opener} o */ o => ({ label: o.label, why: o.disabled, disabled: !!o.disabled, attrs: `data-open="${o.kind}" data-session="${s.id}"` }))
+
+/**
+ * The worktree's folder, its live sessions, then the last closed ones to resume.
+ * @param {string} path
+ * @returns {MenuSection[]}
+ */
+function openSections(path) {
+  const wt = state.git.worktrees.find(w => w.path === path)
+  const name = wt?.isMain ? 'principal' : base(path)
+  /** @type {MenuSection[]} */
+  const sections = [{ title: `Ouvrir ${name}`, items: [{ label: 'Dans VS Code', disabled: false, attrs: `data-open="folder" data-path="${esc(path)}"` }] }]
+  const ofWt = state.sessions.filter(s => s.worktree === path)
+  for (const s of ofWt.filter(s => s.live)) sections.push({ title: `${sessionName(s)} · ${statusText(s)}`, items: openerItems(s, true) })
+  for (const s of ofWt.filter(s => !s.live).slice(0, RESUME_LIMIT)) {
+    const items = openerItems(s, false)
+    if (items.length) sections.push({ title: `${sessionName(s)} · fermée · ${ago(s.updatedAt)}`, items })
+  }
+  return sections
+}
+
+/**
+ * @param {Element} anchor
+ * @param {MenuSection[]} sections
+ */
+function openMenu(anchor, sections) {
   const menu = $('menu')
-  menu.innerHTML =
-    `<div class="menu-title">${esc(title)}</div>` +
-    actions
-      .map(
-        (a, i) =>
-          `<button ${attr} data-i="${i}" ${a.target ? '' : 'disabled'}>${esc(a.label)}<span class="why">${esc(a.disabled ?? `→ ${a.targetLabel}`)}</span></button>`,
-      )
-      .join('')
+  menu.innerHTML = sections
+    .filter(sec => sec.items.length)
+    .map(
+      sec =>
+        `<div class="menu-title">${esc(sec.title)}</div>` +
+        sec.items
+          .map(it => `<button ${it.attrs} ${it.disabled ? 'disabled' : ''}>${esc(it.label)}${it.why ? `<span class="why">${esc(it.why)}</span>` : ''}</button>`)
+          .join(''),
+    )
+    .join('')
   const r = anchor.getBoundingClientRect()
   menu.hidden = false
   menu.style.left = `${Math.min(r.left, innerWidth - menu.offsetWidth - 8)}px`
@@ -500,6 +542,20 @@ function runAction(a) {
   compose({ title: a.label, target: a.target, targetLabel: a.targetLabel, text: a.text, confirm: a.confirm })
 }
 
+/**
+ * @param {string} kind
+ * @param {string | undefined} path
+ * @param {string | undefined} sessionId
+ */
+async function openIn(kind, path, sessionId) {
+  closeMenu()
+  try {
+    await post('/api/open', { kind, path, sessionId })
+  } catch (err) {
+    alert(`Ouverture impossible : ${errorMessage(err)}`)
+  }
+}
+
 /** @param {unknown} err */
 const errorMessage = err => (err instanceof Error ? err.message : String(err))
 
@@ -513,6 +569,16 @@ document.addEventListener('click', ev => {
   const d = t.dataset
   const i = Number(d.i)
   if (d.pick !== undefined) return void selectMain(d.pick)
+  if (d.open !== undefined) return void openIn(d.open, d.path, d.session)
+  if (d.menuWt !== undefined) {
+    if (menuFor === t) return closeMenu()
+    return openMenu(t, openSections(d.menuWt))
+  }
+  if (d.menuSession !== undefined) {
+    if (menuFor === t) return closeMenu()
+    const s = state.sessions.find(x => x.id === d.menuSession)
+    return s && openMenu(t, [{ title: `Ouvrir ${sessionName(s)}`, items: openerItems(s, true) }])
+  }
   if (d.wtAction !== undefined) return void runAction(state.actions.worktrees[d.wtAction]?.[i])
   if (d.branchAction !== undefined) return void runAction(state.actions.branches[d.branchAction]?.[i])
   if (d.free !== undefined) {
@@ -527,15 +593,17 @@ document.addEventListener('click', ev => {
     card?.classList.remove('flash')
     void (/** @type {HTMLElement | null} */ (card)?.offsetWidth)
     card?.classList.add('flash')
-    return openMenu(t, `Worktree ${base(d.wt)}`, state.actions.worktrees[d.wt] ?? [], `data-wt-action="${esc(d.wt)}"`)
+    const orders = actionItems(state.actions.worktrees[d.wt] ?? [], `data-wt-action="${esc(d.wt)}"`)
+    return openMenu(t, [...openSections(d.wt), { title: 'Ordres', items: orders }])
   }
   if (d.branch !== undefined && t.classList.contains('label')) {
     if (menuFor === t) return closeMenu()
-    return openMenu(t, `Branche ${d.branch}`, state.actions.branches[d.branch] ?? [], `data-branch-action="${esc(d.branch)}"`)
+    return openMenu(t, [{ title: `Branche ${d.branch}`, items: actionItems(state.actions.branches[d.branch] ?? [], `data-branch-action="${esc(d.branch)}"`) }])
   }
 })
 document.addEventListener('keydown', ev => ev.key === 'Escape' && closeMenu())
-addEventListener('scroll', closeMenu, true)
+// A long menu scrolls itself: only scrolling elsewhere closes it.
+addEventListener('scroll', ev => ev.target !== $('menu') && closeMenu(), true)
 
 /** @param {string} id */
 async function selectMain(id) {

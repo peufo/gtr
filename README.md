@@ -31,6 +31,19 @@ Clique sur l'étiquette d'un worktree dans le graphe, ou sur les boutons de sa c
 
 Le texte reste modifiable avant l'envoi. Les branches sans worktree ont aussi « Intègre » et « Supprime ».
 
+## Ouvrir
+
+Le bouton « Ouvrir ▾ » d'une carte de worktree, d'une session, ou l'étiquette d'un worktree dans le graphe, ouvre le worktree dans VS Code ou une session là où elle tourne :
+
+| Session | Claude Desktop | VS Code | Terminal |
+|---|---|---|---|
+| vivante | si elle tourne dans Desktop | si elle tourne dans VS Code | non (on ne sait pas ramener un onglet) |
+| fermée | si Desktop la connaît et ne l'a pas archivée | reprise dans le dossier | `claude --resume` dans Ghostty, sinon Terminal.app |
+
+Une session vivante ne s'ouvre jamais dans une autre application : deux processus écriraient le même transcript. Le menu grise ce qui n'est pas possible et dit pourquoi.
+
+gtr lance pour cela `open` (macOS) avec `claude://code/continue?session=local_…` pour Desktop et `vscode://anthropic.claude-code/open?session=…` pour l'extension VS Code. Il trouve l'id Desktop d'une session dans le registre des sessions, ou dans `~/Library/Application Support/Claude/claude-code-sessions/`. Le serveur n'ouvre que ce que l'état liste : un worktree connu ou une session connue, jamais un chemin ou une commande venus de la page.
+
 ## Comment le message arrive dans la session
 
 Claude Code n'a pas de commande pour écrire dans une session ouverte. gtr passe par un mod, `gtr-bridge` (dossier `mod/`) :
