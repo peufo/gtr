@@ -50,9 +50,14 @@ header {
 .pick-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .pick-list button { text-align: left; }
 
-main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0; min-height: calc(100vh - 50px); }
+main { --aside-w: 380px; display: grid; grid-template-columns: minmax(0, 1fr) 0 var(--aside-w); gap: 0; min-height: calc(100vh - 50px); }
 .graph-pane { overflow: auto; padding: 14px 0 40px 18px; }
 aside { border-left: 1px solid var(--line); background: var(--panel); padding: 6px 16px 40px; overflow: auto; max-height: calc(100vh - 50px); position: sticky; top: 50px; }
+.resizer { position: sticky; top: 50px; height: calc(100vh - 50px); z-index: 4; }
+.resizer::before { content: ""; position: absolute; inset: 0 -3px; cursor: col-resize; }
+.resizer::after { content: ""; position: absolute; inset: 0 -1px; background: var(--accent); opacity: 0; transition: opacity .15s; pointer-events: none; }
+.resizer:hover::after, .resizer.dragging::after { opacity: 1; }
+body.resizing { cursor: col-resize; user-select: none; }
 aside h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; }
 
 /* graph */
@@ -143,6 +148,7 @@ dialog textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid va
 
 @media (max-width: 960px) {
   main { grid-template-columns: 1fr; }
+  .resizer { display: none; }
   aside { position: static; max-height: none; border-left: none; border-top: 1px solid var(--line); }
   .picker > span { display: none; }
 }

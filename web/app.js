@@ -547,4 +547,61 @@ async function selectMain(id) {
 }
 $('main-session').addEventListener('change', ev => selectMain(/** @type {HTMLSelectElement} */ (ev.target).value))
 
+// The right panel's width: dragged from its left edge, kept in localStorage, reset by a double click.
+{
+  const ASIDE_KEY = 'gtr.asideWidth'
+  const ASIDE_MIN = 260
+  const mainEl = /** @type {HTMLElement} */ (document.querySelector('main'))
+  const resizer = $('resizer')
+  /** Clamps so the graph keeps at least 320 px. @param {number} w */
+  const clamp = w => Math.round(Math.min(Math.max(w, ASIDE_MIN), Math.max(ASIDE_MIN, innerWidth - 320)))
+  /** @param {number | null} w */
+  const setWidth = w => {
+    if (w === null) mainEl.style.removeProperty('--aside-w')
+    else mainEl.style.setProperty('--aside-w', `${clamp(w)}px`)
+  }
+  /** @param {string | null} v */
+  const store = v => {
+    try {
+      if (v === null) localStorage.removeItem(ASIDE_KEY)
+      else localStorage.setItem(ASIDE_KEY, v)
+    } catch {}
+  }
+  try {
+    const saved = Number(localStorage.getItem(ASIDE_KEY))
+    if (saved > 0) setWidth(saved)
+  } catch {}
+
+  resizer.addEventListener('pointerdown', ev => {
+    if (ev.button !== 0) return
+    ev.preventDefault()
+    resizer.setPointerCapture(ev.pointerId)
+    resizer.classList.add('dragging')
+    document.body.classList.add('resizing')
+    closeMenu()
+  })
+  resizer.addEventListener('pointermove', ev => {
+    if (resizer.hasPointerCapture(ev.pointerId)) setWidth(mainEl.getBoundingClientRect().right - ev.clientX)
+  })
+  /** @param {PointerEvent} ev */
+  const end = ev => {
+    if (!resizer.classList.contains('dragging')) return
+    resizer.releasePointerCapture(ev.pointerId)
+    resizer.classList.remove('dragging')
+    document.body.classList.remove('resizing')
+    const w = mainEl.style.getPropertyValue('--aside-w')
+    if (w) store(String(parseInt(w)))
+  }
+  resizer.addEventListener('pointerup', end)
+  resizer.addEventListener('pointercancel', end)
+  resizer.addEventListener('dblclick', () => {
+    setWidth(null)
+    store(null)
+  })
+  addEventListener('resize', () => {
+    const w = mainEl.style.getPropertyValue('--aside-w')
+    if (w) setWidth(parseInt(w))
+  })
+}
+
 connect()
