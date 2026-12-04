@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gtr-preview",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["src/cli.ts", "--port", "7431", "--no-open"],
+      "port": 7431
+    }
+  ]
+}
