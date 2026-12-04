@@ -1,0 +1,5 @@
+{
+  "name": "gtr-bridge",
+  "version": "0.1.0",
+  "description": "Relaie dans la session les messages envoyés depuis la page gtr, et publie son état."
+}

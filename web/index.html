@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="gtr-token" content="__GTR_TOKEN__">
+  <title>gtr</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="repo"><span class="logo">gtr</span><span id="repo-name"></span><span id="principal" class="principal-pill" hidden></span></div>
+    <label class="picker">
+      <span>Session principale</span>
+      <select id="main-session"></select>
+    </label>
+    <span id="conn" class="conn" title="Connexion au serveur"></span>
+  </header>
+
+  <div id="pick-hint" class="pick-hint" hidden>
+    Choisis la session principale : c'est elle qui reçoit les ordres « Intègre » et « Supprime », et sa branche est mise en évidence.
+    <div id="pick-list" class="pick-list"></div>
+  </div>
+
+  <main>
+    <section class="graph-pane">
+      <div id="graph" class="graph"></div>
+    </section>
+    <aside>
+      <h2>Worktrees</h2>
+      <div id="worktrees"></div>
+      <h2 id="branches-title" hidden>Branches sans worktree</h2>
+      <div id="branches"></div>
+      <h2 id="messages-title" hidden>Messages envoyés</h2>
+      <ol id="messages" class="messages"></ol>
+    </aside>
+  </main>
+
+  <div id="menu" class="menu" hidden></div>
+
+  <dialog id="compose">
+    <form method="dialog" id="compose-form">
+      <h3 id="compose-title"></h3>
+      <p class="compose-target">à <strong id="compose-target"></strong></p>
+      <textarea id="compose-text" rows="6" required></textarea>
+      <p id="compose-warn" class="warn" hidden></p>
+      <div class="compose-buttons">
+        <button value="cancel" formnovalidate>Annuler</button>
+        <button value="send" id="compose-send" class="primary">Envoyer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>
