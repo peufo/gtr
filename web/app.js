@@ -344,16 +344,33 @@ function sessionHtml(s) {
 }
 
 /**
+ * The card's buttons, all but « Supprime », which removeIcon puts in the card's corner.
  * @param {Action[]} actions
  * @param {string} attr
  */
 function actionButtons(actions, attr) {
   return actions
-    .map(
-      (a, i) =>
-        `<button ${attr} data-i="${i}" class="${a.key === 'remove' ? 'danger' : ''}" ${a.target ? '' : 'disabled'} title="${esc(a.disabled ?? `→ ${a.targetLabel}`)}">${esc(a.label)}</button>`,
+    .map((a, i) =>
+      a.key === 'remove'
+        ? ''
+        : `<button ${attr} data-i="${i}" ${a.target ? '' : 'disabled'} title="${esc(a.disabled ?? `→ ${a.targetLabel}`)}">${esc(a.label)}</button>`,
     )
     .join('')
+}
+
+const TRASH =
+  '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 7v4M9.2 7v4"/></svg>'
+
+/**
+ * @param {Action[]} actions
+ * @param {string} attr
+ */
+function removeIcon(actions, attr) {
+  const i = actions.findIndex(a => a.key === 'remove')
+  if (i === -1) return ''
+  const a = actions[i]
+  const why = a.disabled ? ` (${a.disabled})` : ` → ${a.targetLabel}`
+  return `<button ${attr} data-i="${i}" class="icon danger" ${a.target ? '' : 'disabled'} title="${esc(a.label + why)}" aria-label="${esc(a.label)}">${TRASH}</button>`
 }
 
 /**
@@ -378,7 +395,8 @@ function renderWorktrees(git, sessions) {
       const actions = state.actions.worktrees[wt.path] ?? []
       return `<div class="card ${isPrincipal ? 'principal' : ''}" data-card="${esc(wt.path)}">
         <div class="card-head"><span class="name">${wt.isMain ? 'principal' : esc(base(wt.path))}</span>
-          <span class="branch mono">${esc(wt.branch ?? `HEAD ${wt.head.slice(0, 7)}`)}</span></div>
+          <span class="branch mono">${esc(wt.branch ?? `HEAD ${wt.head.slice(0, 7)}`)}</span>
+          ${removeIcon(actions, `data-wt-action="${esc(wt.path)}"`)}</div>
         <div class="path" title="${esc(wt.path)}">${esc(wt.path)}</div>
         <div class="stats">${stats}</div>
         ${actions.length ? `<div class="actions">${actionButtons(actions, `data-wt-action="${esc(wt.path)}"`)}</div>` : ''}
@@ -397,7 +415,7 @@ function renderBranches(git) {
     .map(([name, actions]) => {
       const b = git.branches.find(x => x.name === name)
       return `<div class="card" data-card-branch="${esc(name)}">
-        <div class="card-head"><span class="name mono">${esc(name)}</span></div>
+        <div class="card-head"><span class="name mono">${esc(name)}</span>${removeIcon(actions, `data-branch-action="${esc(name)}"`)}</div>
         <div class="stats">${b?.ahead ? `<span class="ahead">↑${b.ahead}</span>` : ''}${b?.behind ? `<span class="behind">↓${b.behind} sur ${esc(git.principal)}</span>` : ''}</div>
         <div class="actions">${actionButtons(actions, `data-branch-action="${esc(name)}"`)}</div>
       </div>`

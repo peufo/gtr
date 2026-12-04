@@ -31,12 +31,44 @@ export function buildActions(git: GitState, sessions: Session[], mainSessionId: 
   for (const wt of git.worktrees) {
     if (wt.isMain) continue
     const what = wt.branch ? `la branche ${code(wt.branch)} (worktree ${code(wt.path)})` : `le worktree ${code(wt.path)} (HEAD détaché ${wt.head.slice(0, 8)})`
+    const inside = sessions.filter(s => s.live && s.worktree === wt.path)
+    // One action per session working in the worktree, or a disabled one when none does.
+    const toWorktree = (key: string, label: string, text: string): Action[] =>
+      inside.length
+        ? inside.map(s => ({
+            key: `${key}:${s.id}`,
+            label,
+            target: s.bridge ? s.id : null,
+            targetLabel: sessionLabel(s),
+            text,
+            confirm: false,
+            disabled: s.bridge ? undefined : 'le mod gtr-bridge ne répond pas dans cette session',
+          }))
+        : [
+            {
+              key,
+              label,
+              target: null,
+              targetLabel: 'session du worktree',
+              text: '',
+              confirm: false,
+              disabled: 'aucune session ne travaille dans ce worktree',
+            },
+          ]
     const list: Action[] = [
+      ...(git.dirty[wt.path] ? toWorktree('commit', 'Commit', 'Commite les changements en cours.') : []),
       toMain(
         'integrate',
         `Intègre dans ${principal}`,
         `Intègre ${what} dans ${code(principal)} : rebase sur ${code(principal)}, vérifie, puis avance rapide.`,
       ),
+      ...toWorktree(
+        'rebase',
+        `Rebase sur ${principal}`,
+        `Rebase ta branche${wt.branch ? ` ${code(wt.branch)}` : ''} sur ${code(principal)} et règle les conflits s'il y en a.`,
+      ),
+      ...toWorktree('simplify', 'Simplify', '/simplify'),
+      ...toWorktree('review', 'Review', '/code-review'),
       toMain(
         'remove',
         'Supprime',
@@ -46,29 +78,6 @@ export function buildActions(git: GitState, sessions: Session[], mainSessionId: 
         true,
       ),
     ]
-    const inside = sessions.filter(s => s.live && s.worktree === wt.path)
-    for (const s of inside) {
-      list.push({
-        key: `rebase:${s.id}`,
-        label: `Rebase sur ${principal}`,
-        target: s.bridge ? s.id : null,
-        targetLabel: sessionLabel(s),
-        text: `Rebase ta branche${wt.branch ? ` ${code(wt.branch)}` : ''} sur ${code(principal)} et règle les conflits s'il y en a.`,
-        confirm: false,
-        disabled: s.bridge ? undefined : 'le mod gtr-bridge ne répond pas dans cette session',
-      })
-    }
-    if (inside.length === 0) {
-      list.push({
-        key: 'rebase',
-        label: `Rebase sur ${principal}`,
-        target: null,
-        targetLabel: 'session du worktree',
-        text: '',
-        confirm: false,
-        disabled: 'aucune session ne travaille dans ce worktree',
-      })
-    }
     worktrees[wt.path] = list
   }
 
