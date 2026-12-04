@@ -1,41 +1,6 @@
 import { realpathSync } from 'node:fs'
 
-export type Worktree = {
-  path: string
-  head: string
-  branch: string | null // null when detached
-  isMain: boolean
-  locked: boolean
-  prunable: boolean
-}
-
-export type Branch = {
-  name: string
-  sha: string
-  ahead: number // commits on the branch that the principal branch lacks
-  behind: number // commits on the principal branch that the branch lacks
-  worktree: string | null
-}
-
-export type Commit = {
-  sha: string
-  parents: string[]
-  subject: string
-  author: string
-  time: number
-}
-
-export type GitState = {
-  root: string
-  worktrees: Worktree[]
-  branches: Branch[]
-  principal: string | null
-  mainBranch: string | null
-  graphRoot: string | null
-  commits: Commit[]
-  truncated: boolean
-  dirty: Record<string, number> // worktree path -> changed files
-}
+import type { Branch, Commit, GitState, Worktree } from './types'
 
 const MAX_COMMITS = 400
 

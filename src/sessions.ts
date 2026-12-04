@@ -1,31 +1,15 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { real, worktreeOf, type Worktree } from './git'
+import { real, worktreeOf } from './git'
 import { inboxPending } from './inbox'
 import { CLAUDE_DIR, TREE_DIR } from './paths'
+import type { Session, Worktree } from './types'
 
 /** How long the bridge's state file counts as fresh: its heartbeat writes every 20 s. */
 const BRIDGE_FRESH_MS = 60_000
 const RECENT_LIMIT = 12
 const TAIL_BYTES = 512 * 1024
-
-export type Session = {
-  id: string
-  name: string | null
-  title: string | null
-  cwd: string
-  worktree: string | null // worktree path the session works in
-  live: boolean
-  pid: number | null
-  status: string // busy | idle | waiting | closed
-  waitingFor: string | null
-  bridge: boolean // the gtr-bridge mod answers in this session
-  updatedAt: number
-  lastPrompt: string | null
-  lastReply: string | null
-  pending: number // messages still in its inbox
-}
 
 type Registry = {
   pid: number

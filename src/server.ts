@@ -4,12 +4,11 @@ import { buildActions } from './commands'
 import { listWorktrees, readGit } from './git'
 import { enqueue, inboxPending } from './inbox'
 import { listSessions } from './sessions'
+import type { AppState, Sent } from './types'
 
 const WEB_DIR = join(import.meta.dir, '..', 'web')
 const POLL_MS = 2000
 const SENT_LIMIT = 50
-
-type Sent = { id: string; sessionId: string; label: string; text: string; at: number }
 
 export type ServerOptions = {
   root: string
@@ -23,7 +22,7 @@ export function startServer(opts: ServerOptions) {
   let mainSessionId = opts.sessionId
   const sent: Sent[] = []
 
-  async function buildState() {
+  async function buildState(): Promise<AppState> {
     // The main session's directory decides the principal branch: read sessions first.
     const worktrees = await listWorktrees(opts.root)
     const sessions = listSessions(worktrees)

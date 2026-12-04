@@ -1,19 +1,36 @@
+// @ts-check
 'use strict'
 
-const TOKEN = document.querySelector('meta[name="gtr-token"]').content
+/** @import { Action, AppState, Commit, GitState, Session, Worktree } from '../src/types' */
+
+/**
+ * @typedef {{ sha: string, row: number, lane: number }} GraphNode
+ * @typedef {{ from: number, fromLane: number, travel: number, to: number | null, toLane: number, parent: string }} GraphEdge
+ * @typedef {{ kind: 'branch' | 'detached', name: string, worktree: Worktree | null }} Label
+ * @typedef {Map<string | null, Session[]>} SessionsByWorktree
+ */
+
+const TOKEN = /** @type {HTMLMetaElement} */ (document.querySelector('meta[name="gtr-token"]')).content
 const ROW = 28
 const LANE = 16
 const PAD = 10
 const LANE_COLORS = ['#3b6fc4', '#2f9e60', '#8e5bd0', '#c2410c', '#0e8a8a', '#b1488a', '#7a7a2e', '#5b6b7d']
 
-let state = null
+/** Set by the first server event, before anything renders. @type {AppState} */
+let state
+/** @type {Element | null} */
 let menuFor = null
 
-const $ = id => document.getElementById(id)
-const esc = s =>
-  String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const base = p => p.split('/').pop()
+/** @param {string} id */
+const $ = id => /** @type {HTMLElement} */ (document.getElementById(id))
+/** @type {Record<string, string>} */
+const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+/** @param {unknown} s */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ENTITIES[c])
+/** @param {string} p */
+const base = p => p.split('/').pop() ?? p
 
+/** @param {number} ms */
 function ago(ms) {
   const s = Math.max(0, (Date.now() - ms) / 1000)
   if (s < 60) return 'à l\'instant'
@@ -22,16 +39,23 @@ function ago(ms) {
   return `${Math.floor(s / 86400)} j`
 }
 
+/** @param {Session} s */
 function statusText(s) {
   if (!s.live) return 'fermée'
   if (s.status === 'busy') return 'occupée'
   if (s.status === 'waiting') return s.waitingFor ? `attend : ${s.waitingFor}` : 'attend'
   return 'disponible'
 }
+/** @param {Session} s */
 const sessionName = s => s.title || s.name || s.id.slice(0, 8)
 
 /* ---------- server ---------- */
 
+/**
+ * @param {string} path
+ * @param {unknown} body
+ * @returns {Promise<unknown>}
+ */
 async function post(path, body) {
   const res = await fetch(path, {
     method: 'POST',
@@ -57,12 +81,20 @@ function connect() {
 
 // Lanes for a newest-first topological list: each commit takes the lane a child
 // reserved for it; its first parent keeps that lane, other parents get new ones.
+/**
+ * @param {Commit[]} commits
+ * @returns {{ nodes: GraphNode[], edges: GraphEdge[], width: number }}
+ */
 function layout(commits) {
   const index = new Map(commits.map((c, i) => [c.sha, i]))
+  /** @type {(string | null)[]} */
   const lanes = []
+  /** @type {GraphNode[]} */
   const nodes = []
+  /** @type {GraphEdge[]} */
   const edges = []
   let width = 0
+  /** @param {string} sha */
   const take = sha => {
     let i = lanes.indexOf(null)
     if (i === -1) i = lanes.push(null) - 1
@@ -79,8 +111,9 @@ function layout(commits) {
     nodes.push({ sha: c.sha, row, lane })
 
     c.parents.forEach((p, k) => {
-      if (!index.has(p)) {
-        edges.push({ from: row, fromLane: lane, travel: lane, to: null, parent: p })
+      const to = index.get(p)
+      if (to === undefined) {
+        edges.push({ from: row, fromLane: lane, travel: lane, to: null, toLane: lane, parent: p })
         return
       }
       let travel = lanes.indexOf(p)
@@ -90,20 +123,27 @@ function layout(commits) {
           lanes[lane] = p
         } else travel = take(p)
       }
-      edges.push({ from: row, fromLane: lane, travel, to: index.get(p), parent: p })
+      // toLane is known once the parent has its node, below.
+      edges.push({ from: row, fromLane: lane, travel, to, toLane: travel, parent: p })
     })
     width = Math.max(width, lanes.length, lane + 1)
     while (lanes.length && lanes[lanes.length - 1] === null) lanes.pop()
   })
 
   const laneOf = new Map(nodes.map(n => [n.sha, n.lane]))
-  for (const e of edges) e.toLane = e.to === null ? e.travel : laneOf.get(e.parent)
+  for (const e of edges) if (e.to !== null) e.toLane = laneOf.get(e.parent) ?? e.travel
   return { nodes, edges, width: Math.max(width, 1) }
 }
 
+/** @param {number} lane */
 const X = lane => PAD + lane * LANE
+/** @param {number} row */
 const Y = row => row * ROW + ROW / 2
 
+/**
+ * @param {GraphEdge} e
+ * @returns {{ d: string, stub?: boolean }}
+ */
 function edgePath(e) {
   const x1 = X(e.fromLane)
   const y1 = Y(e.from)
@@ -143,12 +183,14 @@ function render() {
   renderMessages(sessions)
 }
 
+/** @param {Session[]} sessions */
 function renderPicker(sessions) {
-  const sel = $('main-session')
+  const sel = /** @type {HTMLSelectElement} */ ($('main-session'))
   const current = state.mainSessionId ?? ''
   const opts = ['<option value="">— aucune —</option>']
   const live = sessions.filter(s => s.live)
   const closed = sessions.filter(s => !s.live)
+  /** @param {Session} s */
   const opt = s =>
     `<option value="${s.id}">${esc(sessionName(s))} · ${esc(base(s.cwd))} · ${statusText(s)}${s.live ? '' : ` · ${ago(s.updatedAt)}`}</option>`
   if (live.length) opts.push(`<optgroup label="Vivantes">${live.map(opt).join('')}</optgroup>`)
@@ -176,6 +218,10 @@ function renderPicker(sessions) {
   }
 }
 
+/**
+ * @param {GitState} git
+ * @param {Session[]} sessions
+ */
 function renderGraph(git, sessions) {
   const el = $('graph')
   const commits = git.commits
@@ -186,19 +232,35 @@ function renderGraph(git, sessions) {
   const { nodes, edges, width } = layout(commits)
   // The principal branch's first-parent line.
   const principalTip = git.branches.find(b => b.name === git.principal)?.sha
+  /** @type {Set<string>} */
   const onPrincipal = new Set()
   const bySha = new Map(commits.map(c => [c.sha, c]))
-  for (let sha = principalTip; sha && bySha.has(sha); sha = bySha.get(sha).parents[0]) onPrincipal.add(sha)
+  for (let c = principalTip ? bySha.get(principalTip) : undefined; c; c = bySha.get(c.parents[0])) onPrincipal.add(c.sha)
 
   // Labels per commit.
+  /** @type {Map<string, Label[]>} */
   const labels = new Map()
-  const add = (sha, l) => (labels.has(sha) ? labels.get(sha).push(l) : labels.set(sha, [l]))
+  /**
+   * @param {string} sha
+   * @param {Label} l
+   */
+  const add = (sha, l) => {
+    const list = labels.get(sha)
+    if (list) list.push(l)
+    else labels.set(sha, [l])
+  }
   const wtByPath = new Map(git.worktrees.map(w => [w.path, w]))
-  for (const b of git.branches) add(b.sha, { kind: 'branch', name: b.name, worktree: b.worktree ? wtByPath.get(b.worktree) : null })
+  for (const b of git.branches) add(b.sha, { kind: 'branch', name: b.name, worktree: b.worktree ? wtByPath.get(b.worktree) ?? null : null })
   for (const w of git.worktrees) if (!w.branch && w.head) add(w.head, { kind: 'detached', name: base(w.path), worktree: w })
 
+  /** @type {SessionsByWorktree} */
   const sessionsByWt = new Map()
-  for (const s of sessions) if (s.live) (sessionsByWt.get(s.worktree) ?? sessionsByWt.set(s.worktree, []).get(s.worktree)).push(s)
+  for (const s of sessions) {
+    if (!s.live) continue
+    const list = sessionsByWt.get(s.worktree)
+    if (list) list.push(s)
+    else sessionsByWt.set(s.worktree, [s])
+  }
 
   const gw = PAD * 2 + (width - 1) * LANE
   const h = commits.length * ROW + ROW
@@ -235,12 +297,21 @@ function renderGraph(git, sessions) {
   el.innerHTML = svg + rows + more
 }
 
+/**
+ * @param {Label} l
+ * @param {GitState} git
+ */
 function rank(l, git) {
   if (l.name === git.principal) return 0
   if (l.name === git.mainBranch) return 1
   return l.worktree ? 2 : 3
 }
 
+/**
+ * @param {Label} l
+ * @param {GitState} git
+ * @param {SessionsByWorktree} sessionsByWt
+ */
 function labelHtml(l, git, sessionsByWt) {
   const cls = ['label']
   if (l.kind === 'branch' && l.name === git.principal) cls.push('principal')
@@ -256,6 +327,7 @@ function labelHtml(l, git, sessionsByWt) {
   return `<span class="${cls.join(' ')}" ${data}>${dots}${esc(l.kind === 'detached' ? 'HEAD' : l.name)}${wtTag}</span>`
 }
 
+/** @param {Session} s */
 function sessionHtml(s) {
   const warn = s.live && !s.bridge ? '<span class="badge warn" title="Installe le mod gtr-bridge puis relance la session">mod absent</span>' : ''
   const pending = s.pending ? `<span class="badge">${s.pending} en attente</span>` : ''
@@ -271,6 +343,10 @@ function sessionHtml(s) {
   </div>`
 }
 
+/**
+ * @param {Action[]} actions
+ * @param {string} attr
+ */
 function actionButtons(actions, attr) {
   return actions
     .map(
@@ -280,6 +356,10 @@ function actionButtons(actions, attr) {
     .join('')
 }
 
+/**
+ * @param {GitState} git
+ * @param {Session[]} sessions
+ */
 function renderWorktrees(git, sessions) {
   const html = git.worktrees
     .map(wt => {
@@ -309,6 +389,7 @@ function renderWorktrees(git, sessions) {
   $('worktrees').innerHTML = html || '<p class="empty">Aucun worktree.</p>'
 }
 
+/** @param {GitState} git */
 function renderBranches(git) {
   const entries = Object.entries(state.actions.branches)
   $('branches-title').hidden = entries.length === 0
@@ -317,13 +398,14 @@ function renderBranches(git) {
       const b = git.branches.find(x => x.name === name)
       return `<div class="card" data-card-branch="${esc(name)}">
         <div class="card-head"><span class="name mono">${esc(name)}</span></div>
-        <div class="stats">${b.ahead ? `<span class="ahead">↑${b.ahead}</span>` : ''}${b.behind ? `<span class="behind">↓${b.behind} sur ${esc(git.principal)}</span>` : ''}</div>
+        <div class="stats">${b?.ahead ? `<span class="ahead">↑${b.ahead}</span>` : ''}${b?.behind ? `<span class="behind">↓${b.behind} sur ${esc(git.principal)}</span>` : ''}</div>
         <div class="actions">${actionButtons(actions, `data-branch-action="${esc(name)}"`)}</div>
       </div>`
     })
     .join('')
 }
 
+/** @param {Session[]} sessions */
 function renderMessages(sessions) {
   const list = [...state.messages].reverse()
   $('messages-title').hidden = list.length === 0
@@ -340,6 +422,12 @@ function renderMessages(sessions) {
 
 /* ---------- interactions ---------- */
 
+/**
+ * @param {Element} anchor
+ * @param {string} title
+ * @param {Action[]} actions
+ * @param {string} attr
+ */
 function openMenu(anchor, title, actions, attr) {
   const menu = $('menu')
   menu.innerHTML =
@@ -361,11 +449,13 @@ function closeMenu() {
   menuFor = null
 }
 
+/** @param {{ title: string, target: string, targetLabel: string, text: string, confirm: boolean }} opts */
 function compose({ title, target, targetLabel, text, confirm }) {
-  const dlg = $('compose')
+  const dlg = /** @type {HTMLDialogElement} */ ($('compose'))
+  const textarea = /** @type {HTMLTextAreaElement} */ ($('compose-text'))
   $('compose-title').textContent = title
   $('compose-target').textContent = targetLabel
-  $('compose-text').value = text
+  textarea.value = text
   const warn = $('compose-warn')
   warn.hidden = !confirm
   warn.textContent = confirm ? 'Action destructive : relis avant d\'envoyer.' : ''
@@ -373,36 +463,43 @@ function compose({ title, target, targetLabel, text, confirm }) {
   dlg.returnValue = ''
   dlg.onclose = async () => {
     if (dlg.returnValue !== 'send') return
-    const value = $('compose-text').value.trim()
+    const value = textarea.value.trim()
     if (!value) return
     try {
       await post('/api/send', { sessionId: target, text: value, label: title })
     } catch (err) {
-      alert(`Envoi impossible : ${err.message}`)
+      alert(`Envoi impossible : ${errorMessage(err)}`)
     }
   }
   dlg.showModal()
-  $('compose-text').focus()
+  textarea.focus()
 }
 
+/** @param {Action | undefined} a */
 function runAction(a) {
   closeMenu()
   if (!a?.target) return
   compose({ title: a.label, target: a.target, targetLabel: a.targetLabel, text: a.text, confirm: a.confirm })
 }
 
+/** @param {unknown} err */
+const errorMessage = err => (err instanceof Error ? err.message : String(err))
+
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('button, .label.clickable')
+  const target = /** @type {Element} */ (ev.target)
+  const t = /** @type {HTMLElement | null} */ (target.closest('button, .label.clickable'))
   if (!t) {
-    if (!ev.target.closest('#menu')) closeMenu()
+    if (!target.closest('#menu')) closeMenu()
     return
   }
   const d = t.dataset
+  const i = Number(d.i)
   if (d.pick !== undefined) return void selectMain(d.pick)
-  if (d.wtAction !== undefined) return void runAction(state.actions.worktrees[d.wtAction]?.[d.i])
-  if (d.branchAction !== undefined) return void runAction(state.actions.branches[d.branchAction]?.[d.i])
+  if (d.wtAction !== undefined) return void runAction(state.actions.worktrees[d.wtAction]?.[i])
+  if (d.branchAction !== undefined) return void runAction(state.actions.branches[d.branchAction]?.[i])
   if (d.free !== undefined) {
     const s = state.sessions.find(x => x.id === d.free)
+    if (!s) return
     return void compose({ title: 'Message', target: s.id, targetLabel: sessionName(s), text: '', confirm: false })
   }
   if (d.wt !== undefined && t.classList.contains('label')) {
@@ -410,7 +507,7 @@ document.addEventListener('click', ev => {
     const card = document.querySelector(`[data-card="${CSS.escape(d.wt)}"]`)
     card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     card?.classList.remove('flash')
-    void card?.offsetWidth
+    void (/** @type {HTMLElement | null} */ (card)?.offsetWidth)
     card?.classList.add('flash')
     return openMenu(t, `Worktree ${base(d.wt)}`, state.actions.worktrees[d.wt] ?? [], `data-wt-action="${esc(d.wt)}"`)
   }
@@ -422,13 +519,14 @@ document.addEventListener('click', ev => {
 document.addEventListener('keydown', ev => ev.key === 'Escape' && closeMenu())
 addEventListener('scroll', closeMenu, true)
 
+/** @param {string} id */
 async function selectMain(id) {
   try {
     await post('/api/main', { sessionId: id || null })
   } catch (err) {
-    alert(err.message)
+    alert(errorMessage(err))
   }
 }
-$('main-session').addEventListener('change', ev => selectMain(ev.target.value))
+$('main-session').addEventListener('change', ev => selectMain(/** @type {HTMLSelectElement} */ (ev.target).value))
 
 connect()

@@ -1,24 +1,4 @@
-import type { GitState } from './git'
-import type { Session } from './sessions'
-
-export type Action = {
-  key: string
-  label: string
-  /** The session the text goes to; null when no reachable session can take it. */
-  target: string | null
-  targetLabel: string
-  text: string
-  confirm: boolean
-  /** Why the action cannot be sent, when target is null. */
-  disabled?: string
-}
-
-export type Actions = {
-  /** Per worktree path. */
-  worktrees: Record<string, Action[]>
-  /** Per branch without a worktree. */
-  branches: Record<string, Action[]>
-}
+import type { Action, Actions, GitState, Session } from './types'
 
 const code = (s: string) => `\`${s}\``
 
