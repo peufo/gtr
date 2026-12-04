@@ -1,4 +1,4 @@
-import type { Action, Actions, GitState, Session } from './types'
+import type { Action, Actions, GitState, Session, Worktree } from './types'
 
 const code = (s: string) => `\`${s}\``
 
@@ -11,6 +11,18 @@ function reachable(s: Session | undefined): string | undefined {
   if (!s.live) return 'la session principale est fermée'
   if (!s.bridge) return 'le mod gtr-bridge ne répond pas dans la session principale'
   return undefined
+}
+
+// Once integrated, the worktree has no more use: its Desktop sessions are archived,
+// then the worktree and its branch go. Desktop may already remove the worktree
+// when it archives the session that made it, hence "s'ils existent encore".
+function integrateText(wt: Worktree, what: string, principal: string, sessions: Session[], mainSessionId: string | null): string {
+  const ids = sessions.filter(s => s.worktree === wt.path && s.id !== mainSessionId && s.desktopId).map(s => code(s.desktopId!))
+  const archive = `archive dans Claude Desktop les sessions qui travaillent dans ce worktree${ids.length ? ` (${ids.join(', ')})` : ''}`
+  const remove = wt.branch
+    ? `supprime le worktree ${code(wt.path)} et la branche ${code(wt.branch)} s'ils existent encore`
+    : `supprime le worktree ${code(wt.path)} s'il existe encore`
+  return `Intègre ${what} dans ${code(principal)} : rebase sur ${code(principal)}, vérifie, puis avance rapide. Une fois l'intégration faite, ${archive}, puis ${remove}.`
 }
 
 export function buildActions(git: GitState, sessions: Session[], mainSessionId: string | null): Actions {
@@ -57,11 +69,7 @@ export function buildActions(git: GitState, sessions: Session[], mainSessionId: 
           ]
     const list: Action[] = [
       ...(git.dirty[wt.path] ? toWorktree('commit', 'Commit', 'Commite les changements en cours.') : []),
-      toMain(
-        'integrate',
-        `Intègre dans ${principal}`,
-        `Intègre ${what} dans ${code(principal)} : rebase sur ${code(principal)}, vérifie, puis avance rapide.`,
-      ),
+      toMain('integrate', `Intègre dans ${principal}`, integrateText(wt, what, principal, sessions, mainSessionId)),
       ...toWorktree(
         'rebase',
         `Rebase sur ${principal}`,

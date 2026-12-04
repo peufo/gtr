@@ -29,7 +29,7 @@ Clique sur l'étiquette d'un worktree dans le graphe, ou sur les boutons de sa c
 | Rebase sur `<principale>` | la session qui travaille dans le worktree |
 | Message… (texte libre) | n'importe quelle session vivante |
 
-Le texte reste modifiable avant l'envoi. Les branches sans worktree ont aussi « Intègre » et « Supprime ».
+« Intègre » d'un worktree demande aussi, une fois l'intégration faite, d'archiver dans Claude Desktop les sessions qui y travaillaient, puis de supprimer le worktree et sa branche. Le texte reste modifiable avant l'envoi. Les branches sans worktree ont aussi « Intègre » et « Supprime ».
 
 ## Ouvrir
 
